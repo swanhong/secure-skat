@@ -2,7 +2,6 @@
 import csv
 
 from .model import GenePlan, GeneRef, GeneVariants, VariantRef, canonical_variant_key
-from .pipeline import build_blocks, extract_genotypes
 from .output import write_cohort_counts, write_outputs
 
 FIELDS = ("chromosome", "gene_id", "gene_symbol", "order_index", "variant_key", "position")
@@ -77,6 +76,8 @@ def read_local_cut_list(path):
 def prepare_site_blocks(*, pgen_prefix, gene_variants, rows_a, rows_b, out_dir,
                         extractor, party, public_groups, available_variants,
                         cohort_counts, cohort_size, joint_stat=True):
+    from .pipeline import build_blocks, extract_genotypes
+
     groups = gene_variants if party == 1 else public_groups
     # The variant list is written last, after all genotype and phenotype files.
     if (out_dir / "public_variants.tsv").is_file():

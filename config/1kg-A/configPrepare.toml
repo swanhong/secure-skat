@@ -20,5 +20,5 @@ shared_rate = 0.7
 plink2_bin = "plink2"
 
 [gene_selection]
-mode = "random"
-per_chromosome = 3
+mode = "all"
+# per_chromosome = 3
