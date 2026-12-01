@@ -82,7 +82,7 @@ go run -mod=vendor secure-rvas.go party --config config/1kg-B --party 2
 5. After all parties finish, run the reference, compare results, and create plots/metrics.
 
 ```bash
-python3 python/analysis/run_reference.py --config config/1kg-A --config-b config/1kg-B --engine python
+python3 python/analysis/run_reference.py --config config/1kg-A --config-b config/1kg-B --engine r
 python3 python/analysis/compare_secure_to_reference.py --config config/1kg-A
 python3 python/analysis/plot_secure_vs_reference.py --config config/1kg-A
 python3 python/analysis/summarize_metrics.py --config config/1kg-A --config-b config/1kg-B

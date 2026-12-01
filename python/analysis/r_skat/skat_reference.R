@@ -2,22 +2,17 @@ fit_null_models <- function(input) {
   phenotype_count <- ncol(input$phenotypes)
   null_models <- vector("list", phenotype_count)
 
-  for (phenotype in seq_len(phenotype_count)) {
-    # 1. Build the pooled regression table for this phenotype.
-    null_data <- data.frame(
-      y = input$phenotypes[, phenotype],
-      input$covariates,
-      check.names = FALSE
-    )
-    names(null_data) <- c(
-      "y",
-      paste0("covariate", seq_len(ncol(input$covariates)))
-    )
+  # Preserve the intercept/covariate span even with duplicate or constant columns.
+  # SKAT 2.2.5 otherwise retains extra SVD columns for deficient designs.
+  design <- cbind(1, input$covariates)
+  decomposition <- svd(design, nv = 0)
+  rank <- sum(decomposition$d > max(dim(design)) * .Machine$double.eps * decomposition$d[1])
+  basis <- decomposition$u[, seq_len(rank), drop = FALSE]
 
-    # 2. Fit the continuous pooled null model with an intercept.
+  for (phenotype in seq_len(phenotype_count)) {
+    y <- input$phenotypes[, phenotype]
     null_models[[phenotype]] <- SKAT::SKAT_Null_Model(
-      y ~ .,
-      data = null_data,
+      y ~ basis - 1,
       out_type = "C",
       Adjustment = FALSE
     )
@@ -26,10 +21,24 @@ fit_null_models <- function(input) {
   null_models
 }
 
+# SKAT reports only Q = score^2 / (2 s2); recompute the signed score on SKAT's own
+# QC'd, flipped, imputed, and weighted genotype.
+burden_direction <- function(genotype, null_model) {
+  processed <- SKAT:::SKAT_MAIN_Check_Z(
+    genotype, n = null_model$n.all, id_include = null_model$id_include,
+    SetID = NULL, weights = NULL, weights.beta = c(1, 25),
+    impute.method = "fixed", is_check_genotype = TRUE, is_dosage = FALSE,
+    missing_cutoff = 0.15, max_maf = 1
+  )
+  if (processed$return == 1) return(NA_integer_)
+  sign(sum(null_model$res * (processed$Z.test %*% processed$weights)))
+}
+
 compute_skat_pvalues <- function(genotype, null_models) {
   phenotype_count <- length(null_models)
   constant_result <- list(
     burden_p = 1,
+    burden_direction = NA_integer_,
     skat_davies_p = 1,
     skat_davies_converged = NA_integer_,
     skat_liu_p = 1
@@ -63,6 +72,7 @@ compute_skat_pvalues <- function(genotype, null_models) {
         kernel = "linear.weighted",
         weights.beta = c(1, 25)
       )$p.value,
+      burden_direction = burden_direction(genotype, null_model),
       skat_davies_p = skat_davies$p.value,
       skat_davies_converged = davies_converged,
       skat_liu_p = SKAT::SKAT(
@@ -88,8 +98,8 @@ run_skat_analysis <- function(input) {
   }
   progress_label <- sprintf(
     "%s %s",
-    basename(dirname(input$input_dir)),
-    basename(input$input_dir)
+    basename(dirname(input$input_dir_a)),
+    basename(input$input_dir_a)
   )
   started_at <- proc.time()[["elapsed"]]
 
@@ -121,6 +131,7 @@ run_skat_analysis <- function(input) {
         gene_id = input$genes[[gene]],
         phenotype_index = phenotype - 1,
         burden_p = pvalues$burden_p,
+        burden_direction = pvalues$burden_direction,
         skat_davies_p = pvalues$skat_davies_p,
         skat_davies_converged = pvalues$skat_davies_converged,
         skat_liu_p = pvalues$skat_liu_p

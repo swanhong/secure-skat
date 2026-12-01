@@ -6,14 +6,9 @@ read_dosage_matrix <- function(path, row_count, column_count = NULL) {
   # 1. Infer the number of columns when reading a private block.
   byte_count <- file.info(path)$size
 
-  if (is.null(column_count)) {
-    if (byte_count %% row_count != 0) {
-      stop(sprintf(
-        "%s has %d bytes, not divisible by %d rows",
-        path, byte_count, row_count
-      ))
-    }
-    column_count <- byte_count / row_count
+  if (is.null(column_count)) column_count <- byte_count %/% row_count
+  if (byte_count != row_count * column_count) {
+    stop(sprintf("%s has %d bytes; expected %d", path, byte_count, row_count * column_count))
   }
 
   # 2. Read the signed int8 dosages in preprocessing row order.
@@ -34,7 +29,7 @@ read_dosage_matrix <- function(path, row_count, column_count = NULL) {
   )
 }
 
-read_preprocessed_input <- function(input_dir_a, input_dir_b = input_dir_a) {
+read_preprocessed_input <- function(input_dir_a, input_dir_b = input_dir_a, local = FALSE) {
   input_dir_a <- normalizePath(input_dir_a, mustWork = TRUE)
 
   input_dir_b <- normalizePath(input_dir_b, mustWork = TRUE)
@@ -60,18 +55,19 @@ read_preprocessed_input <- function(input_dir_a, input_dir_b = input_dir_a) {
   covariates_a <- read_text_matrix(
     file.path(input_dir_a, "A", "cov.txt")
   )
-  covariates_b <- read_text_matrix(
+  covariates_b <- if (!local) read_text_matrix(
     file.path(input_dir_b, "B", "cov.txt")
   )
   phenotypes_a <- read_text_matrix(
     file.path(input_dir_a, "A", "pheno.txt")
   )
-  phenotypes_b <- read_text_matrix(
+  phenotypes_b <- if (!local) read_text_matrix(
     file.path(input_dir_b, "B", "pheno.txt")
   )
 
   # 3. Assemble the pooled X and Y in A-then-B sample order.
   list(
+    local = local,
     input_dir_a = input_dir_a,
     input_dir_b = input_dir_b,
     genes = genes,
@@ -83,38 +79,67 @@ read_preprocessed_input <- function(input_dir_a, input_dir_b = input_dir_a) {
   )
 }
 
+global_maf_keep <- function(input, threshold) {
+  read_counts <- function(path) lapply(readLines(path), function(line) scan(text = line, quiet = TRUE))
+  a <- file.path(input$input_dir_a, "A")
+  b <- file.path(input$input_dir_b, "B")
+  cohort_n <- scan(file.path(a, "cohort_size.txt"), quiet = TRUE)
+  counts <- read_counts(file.path(a, "allele_counts.txt"))
+  private_counts <- NULL
+  if (!input$local) {
+    cohort_n <- cohort_n + scan(file.path(b, "cohort_size.txt"), quiet = TRUE)
+    counts_b <- read_counts(file.path(b, "allele_counts.txt"))
+    if (!identical(lengths(counts), lengths(counts_b))) stop("A/B allele count dimensions differ")
+    counts <- Map(`+`, counts, counts_b)
+    private_counts <- read_counts(file.path(b, "private_allele_counts.txt"))
+  }
+  low <- floor(threshold * 2 * cohort_n)
+  high <- ceiling((1 - threshold) * 2 * cohort_n)
+  keep <- function(values) values <= low | values >= high
+  input$keep_public <- lapply(counts, keep)
+  input$keep_private <- lapply(private_counts, keep)
+  input
+}
+
 read_gene_genotype <- function(input, gene) {
   block_name <- sprintf("block.%d.bin", gene - 1)
   public_variant_count <- input$public_variant_counts[[gene]]
+  keep <- input$keep_public[[gene]]
 
   # 1. Read the public genotype block from A and B.
-  public_a <- read_dosage_matrix(
+  genotype <- read_dosage_matrix(
     file.path(input$input_dir_a, "A", "geno", block_name),
     input$sample_count_a,
     public_variant_count
   )
-  public_b <- read_dosage_matrix(
-    file.path(input$input_dir_b, "B", "geno", block_name),
-    input$sample_count_b,
-    public_variant_count
-  )
-
-  # 2. Read the B-private genotype block and infer its width.
-  private_b <- read_dosage_matrix(
-    file.path(input$input_dir_b, "B", "private", block_name),
-    input$sample_count_b
-  )
-  private_variant_count <- ncol(private_b)
-
-  # 3. Build pooled G = [Gp, Gv] with zeros for A-private entries.
-  rbind(
-    cbind(
-      public_a,
-      matrix(0, input$sample_count_a, private_variant_count)
-    ),
-    cbind(
-      public_b,
-      private_b
+  if (!is.null(keep)) {
+    stopifnot(length(keep) == ncol(genotype))
+    genotype <- genotype[, keep, drop = FALSE]
+  }
+  if (!input$local) {
+    public_b <- read_dosage_matrix(
+      file.path(input$input_dir_b, "B", "geno", block_name),
+      input$sample_count_b,
+      public_variant_count
     )
-  )
+    if (!is.null(keep)) public_b <- public_b[, keep, drop = FALSE]
+
+    # 2. Read the B-private genotype block and infer its width.
+    private_b <- read_dosage_matrix(
+      file.path(input$input_dir_b, "B", "private", block_name),
+      input$sample_count_b
+    )
+    private_keep <- input$keep_private[[gene]]
+    if (!is.null(private_keep)) {
+      stopifnot(length(private_keep) == ncol(private_b))
+      private_b <- private_b[, private_keep, drop = FALSE]
+    }
+
+    # 3. Build pooled G = [Gp, Gv] with zeros for A-private entries.
+    genotype <- rbind(
+      cbind(genotype, matrix(0, input$sample_count_a, ncol(private_b))),
+      cbind(public_b, private_b)
+    )
+  }
+  genotype
 }

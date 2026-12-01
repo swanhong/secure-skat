@@ -13,7 +13,7 @@ fi
 config_a="${CONFIG_A:-config/mvp$config_suffix}"
 config_b="${CONFIG_B:-config/aou$config_suffix}"
 config_0="${CONFIG_0:-config/cp0$config_suffix}"
-reference_engine="${REFERENCE_ENGINE:-python}"
+reference_engine="${REFERENCE_ENGINE:-r}"
 log_dir="${LOG_DIR:-output/aou$config_suffix-logs}"
 
 case "$input_mode" in
@@ -58,10 +58,10 @@ echo "[5/10] Run ancestry-specific $reference_engine reference"
 python3 python/analysis/run_reference.py --config "$config_a" --config-b "$config_b" --engine "$reference_engine"
 
 echo "[6/10] Run independent local analysis for MVP/A"
-python3 python/analysis/run_reference.py --config "$config_a" --mode local --engine python
+python3 python/analysis/run_reference.py --config "$config_a" --mode local --engine "$reference_engine"
 
 echo "[7/10] Run independent local analysis for AoU/B"
-python3 python/analysis/run_reference.py --config "$config_b" --mode local --engine python
+python3 python/analysis/run_reference.py --config "$config_b" --mode local --engine "$reference_engine"
 
 echo "[8/10] Compare secure and reference results"
 python3 python/analysis/compare_secure_to_reference.py --config "$config_a" --config-b "$config_b"

@@ -68,7 +68,7 @@ python3 python/analysis/run_reference.py --config config/mvp --mode local
 python3 python/analysis/run_reference.py --config config/aou --mode local
 ```
 
-This uses the existing Python plain analysis, including R::SKAT's Davies library. Results: `<run_dir>/local/<ANC>/maf<threshold>/all_local_results.csv`, with the same columns as the joint reference. No other site's inputs are required.
+This uses the existing R::SKAT. Results: `<run_dir>/local/<ANC>/maf<threshold>/all_local_results.csv`, with the same columns as the joint reference. No other site's inputs are required.
 
 ## 4. Generate keys
 
@@ -102,7 +102,7 @@ Results: `<run_dir>/secure/<ancestry>/maf<threshold>/all_secure_results.tsv`.
 After the run finishes, execute where both sites' prepared inputs are available:
 
 ```bash
-python3 python/analysis/run_reference.py --config config/mvp --config-b config/aou --engine python
+python3 python/analysis/run_reference.py --config config/mvp --config-b config/aou --engine r
 python3 python/analysis/compare_secure_to_reference.py --config config/mvp --config-b config/aou
 python3 python/analysis/plot_secure_vs_reference.py --config config/mvp --config-b config/aou
 python3 python/analysis/summarize_metrics.py --config config/mvp --config-b config/aou

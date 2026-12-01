@@ -17,6 +17,7 @@ REFERENCE_COLUMNS = [
     "gene_id",
     "phenotype_index",
     "burden_p",
+    "burden_direction",
     "skat_davies_p",
     "skat_davies_converged",
     "skat_liu_p",
@@ -38,6 +39,7 @@ OUTPUT_COLUMNS = [
     "phenotype_index",
     "phenotype_name",
     "r_burden_p",
+    "r_burden_direction",
     "r_skat_davies_p",
     "r_skat_davies_converged",
     "r_skat_liu_p",
@@ -112,6 +114,7 @@ def run_chromosome_reference(
                 "phenotype_index": row["phenotype_index"],
                 "phenotype_name": phenotype_names[phenotype_index],
                 "r_burden_p": row["burden_p"],
+                "r_burden_direction": row["burden_direction"],
                 "r_skat_davies_p": row["skat_davies_p"],
                 "r_skat_davies_converged":
                     row["skat_davies_converged"],
@@ -143,7 +146,7 @@ def worker_settings(engine: str, task_count: int) -> tuple[int, int]:
     return workers, blas_threads
 
 
-def run_reference(config_path: Path, engine: str = "python", config_b: Path | None = None, *, local: bool = False) -> None:
+def run_reference(config_path: Path, engine: str = "r", config_b: Path | None = None, *, local: bool = False) -> None:
     if local and config_b is not None:
         raise ValueError("local analysis accepts one site config only")
     config = load_party_config(config_path)
@@ -171,8 +174,6 @@ def run_reference(config_path: Path, engine: str = "python", config_b: Path | No
     engine_name, launcher, script_name = ENGINES[engine]
     script = Path(__file__).resolve().parent / script_name
     groups = analysis_groups(config)
-    if engine != "python":
-        raise ValueError("global_max_maf is implemented only in the python reference engine")
     tasks = [
         (group, chromosome)
         for group in groups
@@ -260,8 +261,8 @@ def main() -> None:
     parser.add_argument(
         "--engine",
         choices=ENGINES,
-        default="python",
-        help="reference engine (default: python)",
+        default="r",
+        help="reference engine (default: r)",
     )
     parser.add_argument("--config-b", help="B configuration directory; defaults to the same inputs as --config")
     parser.add_argument("--mode", choices=("joint", "local"), default="joint",

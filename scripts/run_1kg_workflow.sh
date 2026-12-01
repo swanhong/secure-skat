@@ -8,7 +8,7 @@ source scripts/setup/env.sh
 config_a="${CONFIG_A:-config/1kg-A}"
 config_b="${CONFIG_B:-config/1kg-B}"
 config_0="${CONFIG_0:-config/1kg-cp0}"
-reference_engine="${REFERENCE_ENGINE:-python}"
+reference_engine="${REFERENCE_ENGINE:-r}"
 log_dir="${LOG_DIR:-output/1kg-logs}"
 
 echo "[0/8] Generate 1000 Genomes test data"

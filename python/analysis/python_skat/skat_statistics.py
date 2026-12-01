@@ -20,6 +20,7 @@ class GeneStatistics:
     liu: LiuParameters
     modified_liu: LiuParameters
     burden: np.ndarray
+    burden_score: np.ndarray
     burden_liu: LiuParameters
 
 
@@ -227,5 +228,6 @@ def compute_gene_statistics(
         liu=liu_parameters(eigenvalues, modified=False),
         modified_liu=liu_parameters(eigenvalues, modified=True),
         burden=burden,
+        burden_score=burden_scores[:, 0],
         burden_liu=liu_parameters(burden_eigenvalue, modified=True),
     )

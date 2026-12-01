@@ -20,6 +20,7 @@ OUTPUT_COLUMNS = [
     "gene_id",
     "phenotype_index",
     "burden_p",
+    "burden_direction",
     "skat_davies_p",
     "skat_davies_converged",
     "skat_liu_p",
@@ -45,6 +46,7 @@ def analyze(input_data: PlainInput) -> list[dict[str, str | int | float]]:
                         "gene_id": gene_id,
                         "phenotype_index": phenotype_index,
                         "burden_p": 1,
+                        "burden_direction": "NA",
                         "skat_davies_p": 1,
                         "skat_davies_converged": "NA",
                         "skat_liu_p": 1,
@@ -59,6 +61,8 @@ def analyze(input_data: PlainInput) -> list[dict[str, str | int | float]]:
             residual_variances,
         )
         for phenotype_index, statistic in enumerate(statistics.skat):
+            score = statistics.burden_score[phenotype_index]
+            direction = 1 if score > 0 else -1 if score < 0 else 0
             burden_p = liu_p_value(
                 float(statistics.burden[phenotype_index]),
                 statistics.burden_liu,
@@ -79,6 +83,7 @@ def analyze(input_data: PlainInput) -> list[dict[str, str | int | float]]:
                     "gene_id": gene_id,
                     "phenotype_index": phenotype_index,
                     "burden_p": burden_p,
+                    "burden_direction": direction,
                     "skat_davies_p": davies_p,
                     "skat_davies_converged": converged,
                     "skat_liu_p": liu_p,
