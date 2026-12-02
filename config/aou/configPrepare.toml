@@ -8,6 +8,7 @@ annotation = "data/aou/generated/annotation/chr{chromosome}.tsv"
 phenotype  = "data/aou/generated/phenotype.csv"
 covariate = "data/aou/generated/covariate/smoke16/v9_{anc}_all_covars.tsv"
 ancestry = "data/aou/generated/ancestry_preds.tsv"
+sample_keep = "~/workspace/gwas-data-wgs/results/aou_final_sample_qc/{anc}/sample_qc_final.psam"
 
 phenotype_id_column = "person_id"
 covariate_id_column = "IID"

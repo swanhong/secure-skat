@@ -13,6 +13,7 @@ from .input import (
     load_inputs,
     load_sample_inputs,
     read_gene_panel,
+    read_psam,
 )
 from .model import (
     GeneRef,
@@ -79,6 +80,7 @@ class PrepareRequest:
     public_var_list: Path | None = None
     mode: Literal["both", "joint", "local"] = "joint"
     global_max_maf: tuple[float, ...] = ()
+    sample_keep: str = ""
 
 
 def chromosome_path(
@@ -91,6 +93,11 @@ def chromosome_path(
             str(chromosome),
         )
     )
+
+
+def sample_keep_path(template: str, ancestry: str) -> Path:
+    # The QC directories are lowercase per ancestry and uppercase ALL.
+    return Path(template.replace("{anc}", ancestry if ancestry == "ALL" else ancestry.lower())).expanduser()
 
 
 def split_input_config(config: Mapping) -> dict:
@@ -183,6 +190,10 @@ def prepared_cache_config(request: PrepareRequest, chromosome: int, ancestry: st
         return {"path": str(path), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
 
     config = asdict(request)
+    if request.sample_keep:
+        config["sample_keep"] = [source(sample_keep_path(request.sample_keep, group)) for group in (ancestry, "ALL")]
+    else:
+        del config["sample_keep"]
     if config["debug_split_num_parties"] == 0:
         del config["debug_split_num_parties"]
     for name in ("run_dir", "prepared_cache_dir", "chromosomes", "ancestries", "plink2_bin"):
@@ -377,8 +388,15 @@ def prepare_chromosomes(
                 )
                 print(f"Debug sample split: party {request.party}/{request.debug_split_num_parties}, "
                       f"{len(sample_ids)}/{len(reference_psam_ids)} source samples", flush=True)
+            def kept(ancestry: str) -> tuple[str, ...]:
+                if not request.sample_keep:
+                    return sample_ids
+                keep = set(read_psam(sample_keep_path(request.sample_keep, ancestry)))
+                ids = tuple(sample for sample in sample_ids if sample in keep)
+                print(f"Sample keep {ancestry}: {len(ids)}/{len(sample_ids)} genotype samples", flush=True)
+                return ids
             cohort_ids = tuple(row[0] for row in eligible_rows(
-                sample_ids, sample_inputs.phenotypes, sample_inputs.covariates["ALL"],
+                kept("ALL"), sample_inputs.phenotypes, sample_inputs.covariates["ALL"],
                 sample_inputs.ancestries, "ALL", request.phenotype_columns,
             ))
             if not cohort_ids:
@@ -387,7 +405,7 @@ def prepare_chromosomes(
 
             for ancestry in request.ancestries:
                 rows_by_ancestry[ancestry] = select_rows(
-                    psam_ids=sample_ids,
+                    psam_ids=kept(ancestry),
                     phenotypes=sample_inputs.phenotypes,
                     covariates=sample_inputs.covariates[ancestry],
                     ancestries=sample_inputs.ancestries,
@@ -552,6 +570,7 @@ def read_prepare_request(
         phenotype=Path(payload["phenotype"]),
         covariate=Path(payload["covariate"]),
         ancestry=Path(payload["ancestry"]),
+        sample_keep=payload.get("sample_keep", ""),
         plink2_bin=payload["plink2_bin"],
         phenotype_id_column=payload["phenotype_id_column"],
         covariate_id_column=payload["covariate_id_column"],

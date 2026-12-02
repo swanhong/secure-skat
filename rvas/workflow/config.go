@@ -61,6 +61,7 @@ type Config struct {
 	Phenotype  string `toml:"phenotype"`
 	Covariate  string `toml:"covariate"`
 	Ancestry   string `toml:"ancestry"`
+	SampleKeep string `toml:"sample_keep"`
 
 	PhenotypeIDColumn string    `toml:"phenotype_id_column"`
 	CovariateIDColumn string    `toml:"covariate_id_column"`

@@ -30,6 +30,7 @@ type prepareRequest struct {
 	Phenotype  string `json:"phenotype"`
 	Covariate  string `json:"covariate"`
 	Ancestry   string `json:"ancestry"`
+	SampleKeep string `json:"sample_keep"`
 	Plink2Bin  string `json:"plink2_bin"`
 
 	PhenotypeIDColumn string   `json:"phenotype_id_column"`
@@ -64,6 +65,7 @@ func prepareRequestFromConfig(config *Config) prepareRequest {
 		Phenotype:         config.Phenotype,
 		Covariate:         config.Covariate,
 		Ancestry:          config.Ancestry,
+		SampleKeep:        config.SampleKeep,
 		Plink2Bin:         config.Plink2Bin,
 		PhenotypeIDColumn: config.PhenotypeIDColumn,
 		CovariateIDColumn: config.CovariateIDColumn,
