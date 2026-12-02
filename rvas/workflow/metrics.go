@@ -428,11 +428,12 @@ func writeCSV(path string, header []string, rows [][]string) error {
 		return fmt.Errorf("create CSV directory: %w", err)
 	}
 
-	file, err := os.Create(path)
+	file, err := os.CreateTemp(filepath.Dir(path), ".metrics-*")
 	if err != nil {
 		return fmt.Errorf("create CSV file: %w", err)
 	}
 
+	defer os.Remove(file.Name())
 	writer := csv.NewWriter(file)
 	writer.WriteAll(append([][]string{header}, rows...))
 	if err := writer.Error(); err != nil {
@@ -442,7 +443,7 @@ func writeCSV(path string, header []string, rows [][]string) error {
 	if err := file.Close(); err != nil {
 		return fmt.Errorf("close CSV file: %w", err)
 	}
-	return nil
+	return os.Rename(file.Name(), path)
 }
 
 func peakRSSBytes(usage *syscall.Rusage) (uint64, error) {

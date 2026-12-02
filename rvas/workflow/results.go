@@ -33,10 +33,13 @@ func writeSecureResults(
 		}
 	}
 
+	if err := writeSecureResultFile(
+		filepath.Join(secureDir, "all_secure_results.tsv"), results, phenotypeNames,
+	); err != nil {
+		return err
+	}
 	return writeSecureResultFile(
-		filepath.Join(secureDir, "all_secure_results.tsv"),
-		results,
-		phenotypeNames,
+		filepath.Join(secureDir, "all_secure_results.csv"), results, phenotypeNames,
 	)
 }
 
@@ -45,13 +48,16 @@ func writeSecureResultFile(
 	results []chromosomeResult,
 	phenotypeNames []string,
 ) error {
-	file, err := os.Create(path)
+	file, err := os.CreateTemp(filepath.Dir(path), ".results-*")
 	if err != nil {
 		return err
 	}
 
+	defer os.Remove(file.Name())
 	writer := csv.NewWriter(file)
-	writer.Comma = '\t'
+	if filepath.Ext(path) == ".tsv" {
+		writer.Comma = '\t'
+	}
 	if err := writer.Write([]string{
 		"chromosome",
 		"gene_index",
@@ -103,5 +109,8 @@ func writeSecureResultFile(
 		file.Close()
 		return err
 	}
-	return file.Close()
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), path)
 }

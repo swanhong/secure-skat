@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sort"
 	"strconv"
+	"time"
 
 	mpc_core "github.com/hhcho/mpc-core"
 	"github.com/hhcho/sfgwas/mpc"
@@ -287,10 +288,15 @@ func runAncestry(
 	// One session and null model per ancestry; each global MAF threshold reruns the
 	// chromosomes with its own weights. Metrics accumulate over thresholds.
 	thresholds := config.GlobalMaxMAF
-	summaries := make(map[string][]chromosomeResult, len(thresholds))
-	var resultErr error
+	resultErr := metrics.writeCSV(filepath.Join(config.RunDir, "metrics", ancestry,
+		fmt.Sprintf("shared_metrics_party%d.csv", partyID)))
 	for _, threshold := range thresholds {
 		label := analysisLabel(ancestry, threshold)
+		startedAt := time.Now()
+		before := metrics.snapshotEvents()
+		if printLogs {
+			fmt.Printf("[party%d %s] starting analysis\n", partyID, label)
+		}
 		results := make(
 			[]chromosomeResult,
 			0,
@@ -322,6 +328,7 @@ func runAncestry(
 			runtime.GC()
 		}
 
+		var checkpointErr error
 		if partyID == cohortAPartyID || partyID == cohortBPartyID {
 			done := metrics.start("write_results", 0, nil)
 			if err := writeSecureResults(
@@ -329,12 +336,29 @@ func runAncestry(
 				label,
 				results,
 				config.PhenotypeColumns,
-			); err != nil && resultErr == nil {
-				resultErr = err
+			); err != nil {
+				checkpointErr = err
 			}
 			done()
 		}
-		summaries[label] = results
+		passMetrics := metrics.since(before)
+		if err := writeAnalysisCheckpoint(config.RunDir, ancestry, threshold, partyID,
+			startedAt, passMetrics, checkpointErr); err != nil {
+			checkpointErr = err
+		}
+		if checkpointErr != nil {
+			fmt.Fprintf(os.Stderr, "[party%d %s] save checkpoint: %v\n", partyID, label, checkpointErr)
+			if resultErr == nil {
+				resultErr = checkpointErr
+			}
+		} else if printLogs {
+			fmt.Printf("[party%d %s] completed in %.3fs; summary: %s\n",
+				partyID, label, time.Since(startedAt).Seconds(),
+				filepath.Join(config.RunDir, "metrics", label, fmt.Sprintf("summary_party%d.csv", partyID)))
+		}
+		if printLogs && partyID != auxiliaryPartyID {
+			printResultSummary(results, label, partyID)
+		}
 	}
 
 	metricsPath := filepath.Join(
@@ -351,12 +375,6 @@ func runAncestry(
 		return fmt.Errorf("write party %d metrics: %w", partyID, metricsErr)
 	}
 	metrics.printTimeTree()
-	if printLogs && partyID != auxiliaryPartyID {
-		for _, threshold := range thresholds {
-			label := analysisLabel(ancestry, threshold)
-			printResultSummary(summaries[label], label, partyID)
-		}
-	}
 	return nil
 }
 
