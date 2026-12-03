@@ -216,7 +216,7 @@ func carriers(e engine, p *prepared, site string, d dimensions, states []statist
 				}
 				lo, hi := max(start, base), min(end, limit)
 				if lo < hi {
-					pub, err := readBlockRows(site, g, p.Samples, len(indices), false, lo-base, hi-base)
+					pub, err := readBlockRows(&p.reader, site, g, p.Samples, len(indices), false, lo-base, hi-base)
 					if err != nil {
 						return err
 					}
@@ -236,7 +236,7 @@ func carriers(e engine, p *prepared, site string, d dimensions, states []statist
 						}
 					}
 					if pid == 2 {
-						priv, err := readBlockRows(site, g, p.Samples, len(p.PrivateGenes[g]), true, lo-base, hi-base)
+						priv, err := readBlockRows(&p.reader, site, g, p.Samples, len(p.PrivateGenes[g]), true, lo-base, hi-base)
 						if err != nil {
 							return err
 						}

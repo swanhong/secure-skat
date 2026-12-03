@@ -81,6 +81,7 @@ class PrepareRequest:
     mode: Literal["both", "joint", "local"] = "joint"
     global_max_maf: tuple[float, ...] = ()
     sample_keep: str = ""
+    prepared_compression: Literal["gzip", "none"] = "none"
 
 
 def chromosome_path(
@@ -190,6 +191,7 @@ def prepared_cache_config(request: PrepareRequest, chromosome: int, ancestry: st
         return {"path": str(path), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
 
     config = asdict(request)
+    del config["prepared_compression"]
     if request.sample_keep:
         config["sample_keep"] = [source(sample_keep_path(request.sample_keep, group)) for group in (ancestry, "ALL")]
     else:
@@ -227,7 +229,8 @@ def prepared_cache_config(request: PrepareRequest, chromosome: int, ancestry: st
     else:
         config["local_max_maf"] = max(request.global_max_maf)
         config["source_party"] = request.party
-    config.update(format_version=8, chromosome=chromosome, ancestry_group=ancestry, scope=scope)
+    config.update(format_version=9 if request.prepared_compression == "gzip" else 8,
+                  chromosome=chromosome, ancestry_group=ancestry, scope=scope)
     return config
 
 
@@ -281,6 +284,8 @@ def prepare_chromosomes(
     request: PrepareRequest,
     extractor: GenotypeExtractor | None = None,
 ) -> tuple[GeneRef, ...]:
+    if request.prepared_compression not in {"gzip", "none"}:
+        raise ValueError("prepared_compression must be gzip or none")
     if request.mode not in {"both", "joint", "local"}:
         raise ValueError("mode must be both, joint, or local")
     joint = request.mode != "local"
@@ -466,6 +471,7 @@ def prepare_chromosomes(
                     extractor=extractor, party=1, public_groups=(),
                     available_variants=inputs.variants,
                     cohort_counts=cohort_counts, cohort_size=len(cohort_ids),
+                    compression=request.prepared_compression,
                 )
                 if request.prepared_cache_dir is not None:
                     prepare_cached_blocks(request, chromosome, ancestry, build, selection={
@@ -513,7 +519,8 @@ def prepare_chromosomes(
         for ancestry in request.ancestries:
             rows_a, rows_b = rows_by_ancestry[ancestry]
             common = dict(pgen_prefix=inputs.pgen_prefix, gene_variants=chromosome_groups,
-                          rows_a=rows_a, rows_b=rows_b, extractor=extractor)
+                          rows_a=rows_a, rows_b=rows_b, extractor=extractor,
+                          compression=request.prepared_compression)
             if request.party:
                 build = partial(
                     prepare_site_blocks, **common, party=request.party,
@@ -559,6 +566,7 @@ def read_prepare_request(
     return PrepareRequest(
         run_dir=Path(payload["run_dir"]),
         mode=payload.get("mode", "joint"),
+        prepared_compression=payload.get("prepared_compression", "none"),
         global_max_maf=tuple(payload.get("global_max_maf", ())),
         party=payload.get("party", 0),
         public_var_list=Path(payload["public_var_list"]) if payload.get("public_var_list") else None,

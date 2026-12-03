@@ -2,23 +2,23 @@ read_text_matrix <- function(path) {
   as.matrix(read.table(path, header = FALSE, check.names = FALSE))
 }
 
-read_dosage_matrix <- function(path, row_count, column_count = NULL) {
-  # 1. Infer the number of columns when reading a private block.
-  byte_count <- file.info(path)$size
-
-  if (is.null(column_count)) column_count <- byte_count %/% row_count
-  if (byte_count != row_count * column_count) {
-    stop(sprintf("%s has %d bytes; expected %d", path, byte_count, row_count * column_count))
-  }
-
-  # 2. Read the signed int8 dosages in preprocessing row order.
-  values <- readBin(
-    path,
+read_dosage_matrix <- function(path, row_count, column_count) {
+  expected <- row_count * column_count
+  base <- sub("\\.gz$", "", path)
+  compressed <- paste0(base, ".gz")
+  connection <- if (file.exists(compressed)) gzfile(compressed, "rb") else file(base, "rb")
+  on.exit(close(connection))
+  # Read through EOF to check the trailer and reject extra/missing bytes.
+  values <- withCallingHandlers(readBin(
+    connection,
     integer(),
-    n = row_count * column_count,
+    n = expected + 1,
     size = 1,
     signed = TRUE
-  )
+  ), warning = function(w) stop(conditionMessage(w)))
+  if (length(values) != expected) {
+    stop(sprintf("%s decoded %d bytes; expected %d", path, length(values), expected))
+  }
 
   # 3. Restore the row-major dosage matrix.
   matrix(
@@ -72,6 +72,9 @@ read_preprocessed_input <- function(input_dir_a, input_dir_b = input_dir_a, loca
     input_dir_b = input_dir_b,
     genes = genes,
     public_variant_counts = public_variant_counts,
+    private_variant_counts = if (!local) lengths(lapply(
+      readLines(file.path(input_dir_b, "B", "private_allele_counts.txt")),
+      function(line) scan(text = line, quiet = TRUE))),
     sample_count_a = nrow(covariates_a),
     sample_count_b = nrow(covariates_b),
     covariates = rbind(covariates_a, covariates_b),
@@ -124,10 +127,11 @@ read_gene_genotype <- function(input, gene) {
     )
     if (!is.null(keep)) public_b <- public_b[, keep, drop = FALSE]
 
-    # 2. Read the B-private genotype block and infer its width.
+    # 2. Validate B-private width using the existing count metadata.
     private_b <- read_dosage_matrix(
       file.path(input$input_dir_b, "B", "private", block_name),
-      input$sample_count_b
+      input$sample_count_b,
+      input$private_variant_counts[[gene]]
     )
     private_keep <- input$keep_private[[gene]]
     if (!is.null(private_keep)) {

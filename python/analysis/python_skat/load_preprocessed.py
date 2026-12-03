@@ -1,4 +1,5 @@
 import math
+import gzip
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -19,6 +20,7 @@ class PlainInput:
     keep_public: list[np.ndarray] | None = None
     keep_private: list[np.ndarray] | None = None
     local: bool = False
+    private_variant_counts: list[int] | None = None
 
 
 def read_count_lines(path: Path) -> list[np.ndarray]:
@@ -88,12 +90,25 @@ def read_plain_input(directory_a: Path, directory_b: Path | None = None, *, loca
         sample_count_b=covariates_b.shape[0],
         covariates=np.vstack((covariates_a, covariates_b)),
         phenotypes=np.vstack((phenotypes_a, phenotypes_b)),
+        private_variant_counts=(None if local else [len(x) for x in
+            read_count_lines(directory_b / "B/private_allele_counts.txt")]),
     )
 
 
-def read_dosages(path: Path, rows: int, columns: int) -> np.ndarray:
-    values = np.fromfile(path, dtype=np.int8)
-    return values.reshape(rows, columns).astype(np.float64)
+def read_dosages(path: Path, rows: int, columns: int, *, dtype=np.float64) -> np.ndarray:
+    if rows < 0 or columns < 0:
+        raise ValueError("genotype dimensions must be known before decoding")
+    expected = rows * columns
+    base = Path(str(path).removesuffix(".gz"))
+    try:
+        stream = gzip.open(str(base) + ".gz", "rb")
+    except FileNotFoundError:
+        stream = base.open("rb")
+    with stream:
+        raw = stream.read(expected + 1)
+    if len(raw) != expected:
+        raise ValueError(f"{path}: decoded {len(raw)} bytes, expected {expected}")
+    return np.frombuffer(raw, dtype=np.int8).reshape(rows, columns).astype(dtype, copy=False)
 
 
 def read_gene_genotype(input_data: PlainInput, gene_index: int) -> np.ndarray:
@@ -115,7 +130,7 @@ def read_gene_genotype(input_data: PlainInput, gene_index: int) -> np.ndarray:
     private_b = read_dosages(
         input_data.directory_b / "B/private" / block,
         input_data.sample_count_b,
-        -1,
+        input_data.private_variant_counts[gene_index],
     )
     if input_data.keep_public is not None:
         public_a = public_a[:, input_data.keep_public[gene_index]]

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hhcho/sfgwas/rvas/genotype"
 	"github.com/hhcho/sfgwas/rvas/protocol"
 	"gonum.org/v1/gonum/mat"
 )
@@ -195,6 +196,9 @@ func readGeneBatch(
 		return nil, nil
 	}
 	rows, xColumns := x.Dims()
+	if rows <= 0 {
+		return nil, fmt.Errorf("genotype blocks require a positive sample count")
+	}
 	_, yColumns := y.Dims()
 	genotypes := make([]protocol.Genotypes, len(genes))
 
@@ -204,21 +208,20 @@ func readGeneBatch(
 		var public, private []byte
 		var err error
 		if p > 0 {
-			if public, err = os.ReadFile(filepath.Join(genotypeDirectory, block)); err != nil {
+			if public, err = genotype.ReadAll(filepath.Join(genotypeDirectory, block), rows*p); err != nil {
 				return nil, err
 			}
 		}
-		if privateGenotypeDirectory != "" {
-			if private, err = os.ReadFile(filepath.Join(privateGenotypeDirectory, block)); err != nil {
-				return nil, err
-			}
-		}
-		if len(public) != rows*p || len(private)%rows != 0 {
-			return nil, fmt.Errorf("%s: genotype file sizes do not match %d samples", block, rows)
-		}
-		q := len(private) / rows
+		q := 0
 		var keep []bool
-		if q > 0 {
+		if privateGenotypeDirectory != "" {
+			if private, err = genotype.ReadAll(filepath.Join(privateGenotypeDirectory, block), -1); err != nil {
+				return nil, err
+			}
+			if len(private)%rows != 0 {
+				return nil, fmt.Errorf("%s: private genotype file size does not match %d samples", block, rows)
+			}
+			q = len(private) / rows
 			if keep, err = keepPrivate(geneIndex, q); err != nil {
 				return nil, err
 			}
@@ -290,10 +293,10 @@ func readPublicDosageSums(
 			continue
 		}
 
-		data, err := os.ReadFile(filepath.Join(
+		data, err := genotype.ReadAll(filepath.Join(
 			directory,
 			fmt.Sprintf("block.%d.bin", geneIndex),
-		))
+		), rows*gene.VariantCount)
 		if err != nil {
 			return nil, err
 		}

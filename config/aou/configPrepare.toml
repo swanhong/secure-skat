@@ -1,4 +1,5 @@
-run_dir = "output/aou-test-1111"
+run_dir = "output/aou-1203"
+prepared_compression = "gzip"
 vat_annotation = "~/fed_prep_out/chr{chromosome}_annotation.tsv"
 
 public_var_list = "output/mvp/public_variants.tsv"

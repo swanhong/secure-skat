@@ -358,7 +358,8 @@ def select_rows(
     print("  samples per cohort:", samples_per_cohort)
     eligible = eligible_rows(psam_ids, phenotypes, covariates, ancestries, ancestry, phenotype_columns)
 
-    random.Random().shuffle(eligible)
+    if not (party and samples_per_cohort == "all"):
+        random.Random().shuffle(eligible)
 
     if party:
         count = len(eligible) if samples_per_cohort == "all" else samples_per_cohort
@@ -412,6 +413,7 @@ def prepare_blocks(
         out_dir: Path,
         shared_rate: float=1.0,
         extractor: GenotypeExtractor = pgen_extract,
+        compression: str = "none",
 ) -> Path:
     if (out_dir / "pos.txt").is_file():
         print("Skipping completed output:", out_dir)
@@ -450,6 +452,7 @@ def prepare_blocks(
         rows_a=rows_a,
         rows_b=rows_b,
         out_dir=out_dir,
+        compression=compression,
     )
 
     return out_dir

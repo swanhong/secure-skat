@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hhcho/sfgwas/rvas/genotype"
 	"github.com/hhcho/sfgwas/rvas/workflow"
 )
 
@@ -24,6 +25,7 @@ type variant struct {
 	AC, Called, CohortAC int
 }
 type prepared struct {
+	reader                    genotype.Reader
 	Samples, CohortSize       int
 	Genes                     []geneInput
 	Public, Private           []variant
@@ -156,40 +158,24 @@ type block struct {
 	Columns, CallOffset int
 }
 
-func readBlock(site string, index, samples, columns int, private bool) (block, error) {
-	return readBlockRows(site, index, samples, columns, private, 0, samples)
-}
-
 // Read just the current sample batch, including non-byte-aligned callability bits.
-func readBlockRows(site string, index, samples, columns int, private bool, start, end int) (block, error) {
+func readBlockRows(reader *genotype.Reader, site string, index, samples, columns int, private bool, start, end int) (block, error) {
+	if start < 0 || end < start || end > samples {
+		return block{}, fmt.Errorf("invalid genotype row range")
+	}
 	folder, prefix := "geno", "public"
 	if private {
 		folder, prefix = "private", "private"
 	}
 	b := block{Columns: columns, CallOffset: start * columns % 8}
-	read := func(path string, size, offset, length int) ([]byte, error) {
-		f, err := os.Open(path)
-		if err != nil {
-			return nil, err
-		}
-		defer f.Close()
-		info, err := f.Stat()
-		if err != nil {
-			return nil, err
-		}
-		if info.Size() != int64(size) {
-			return nil, fmt.Errorf("gene %d: dosage/callability dimensions differ", index)
-		}
-		data := make([]byte, length)
-		_, err = f.ReadAt(data, int64(offset))
-		return data, err
-	}
 	var err error
-	b.Dosage, err = read(filepath.Join(site, folder, fmt.Sprintf("block.%d.bin", index)), samples*columns, start*columns, (end-start)*columns)
+	b.Dosage, err = reader.ReadRange(filepath.Join(site, folder, fmt.Sprintf("block.%d.bin", index)),
+		samples*columns, genotype.ChunkRows*columns, start*columns, end*columns)
 	if err != nil {
 		return b, err
 	}
-	b.Calls, err = read(filepath.Join(site, "joint_stat", fmt.Sprintf("%s.%d.calls", prefix, index)), (samples*columns+7)/8, start*columns/8, (end*columns+7)/8-start*columns/8)
+	b.Calls, err = reader.ReadRange(filepath.Join(site, "joint_stat", fmt.Sprintf("%s.%d.calls", prefix, index)),
+		(samples*columns+7)/8, genotype.ChunkRows*columns/8, start*columns/8, (end*columns+7)/8)
 	if err != nil {
 		return b, err
 	}
@@ -263,9 +249,22 @@ func prepareInput(site string, party int) (*prepared, error) {
 			if side == 1 && party == 1 {
 				continue
 			}
-			b, e := readBlock(site, g, samples, len(keys), side == 1)
-			if e != nil {
-				return nil, e
+			acs, called := make([]int, len(keys)), make([]int, len(keys))
+			for start := 0; start < samples; start += genotype.ChunkRows {
+				end := min(samples, start+genotype.ChunkRows)
+				b, err := readBlockRows(&p.reader, site, g, samples, len(keys), side == 1, start, end)
+				if err != nil {
+					return nil, err
+				}
+				for row := 0; row < end-start; row++ {
+					for col := range keys {
+						j := row*len(keys) + col
+						acs[col] += int(b.Dosage[j])
+						if b.called(j) {
+							called[col]++
+						}
+					}
+				}
 			}
 			localCounts := counts[g]
 			target := &p.Public
@@ -284,16 +283,9 @@ func prepareInput(site string, party int) (*prepared, error) {
 				}
 				keys[col] = key
 				seen[key] = true
-				v := variant{Key: key, CohortAC: localCounts[col]}
+				v := variant{Key: key, CohortAC: localCounts[col], AC: acs[col], Called: called[col]}
 				if v.CohortAC > 2*cohort {
 					return nil, fmt.Errorf("AC exceeds cohort size")
-				}
-				for row := 0; row < samples; row++ {
-					j := row*len(keys) + col
-					v.AC += int(b.Dosage[j])
-					if b.called(j) {
-						v.Called++
-					}
 				}
 				if v.AC > v.CohortAC {
 					return nil, fmt.Errorf("analysis AC exceeds ALL-cohort AC for %s", key)

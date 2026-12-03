@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from pathlib import Path
 import numpy as np
 from .model import GeneBlock, GeneRef, PhenoCovRows
+from .compressed import write_block, write_index
 
 def write_selected_genes(
         path: Path,
@@ -25,6 +26,7 @@ def write_outputs(
     rows_b: PhenoCovRows,
     party: int = 0,
     joint_stat: bool = False,
+    compression: str = "none",
 ) -> None:
     if out_dir.exists() and any(out_dir.iterdir()):
         raise ValueError(f"out_dir is not empty: {out_dir}")
@@ -38,12 +40,20 @@ def write_outputs(
     if party != 1:
         b_geno_dir.mkdir(parents=True, exist_ok=True)
         b_private_dir.mkdir(parents=True, exist_ok=True)
+    indices = {}
+    def emit(directory, filename, matrix, *, calls=False):
+        if compression == "gzip":
+            filename += ".gz"
+        offsets = write_block(directory / filename, matrix, calls=calls, compression=compression)
+        if compression == "gzip":
+            indices.setdefault(directory, {})[filename] = offsets
+
     for index, block in enumerate(blocks):
         if party != 2:
-            np.asarray(block.public_a, dtype=np.int8).clip(0).tofile(a_geno_dir / f"block.{index}.bin")
+            emit(a_geno_dir, f"block.{index}.bin", block.public_a)
         if party != 1:
-            np.asarray(block.public_b, dtype=np.int8).clip(0).tofile(b_geno_dir / f"block.{index}.bin")
-            np.asarray(block.private_b, dtype=np.int8).clip(0).tofile(b_private_dir / f"block.{index}.bin")
+            emit(b_geno_dir, f"block.{index}.bin", block.public_b)
+            emit(b_private_dir, f"block.{index}.bin", block.private_b)
     for name, rows in (("A", rows_a), ("B", rows_b)):
         if (party == 1 and name == "B") or (party == 2 and name == "A"):
             continue
@@ -54,9 +64,11 @@ def write_outputs(
             stat_dir.mkdir()
             for index, block in enumerate(blocks):
                 public = block.public_a if name == "A" else block.public_b
-                np.packbits((public >= 0).reshape(-1), bitorder="little").tofile(stat_dir / f"public.{index}.calls")
+                emit(stat_dir, f"public.{index}.calls", public, calls=True)
                 if name == "B":
-                    np.packbits((block.private_b >= 0).reshape(-1), bitorder="little").tofile(stat_dir / f"private.{index}.calls")
+                    emit(stat_dir, f"private.{index}.calls", block.private_b, calls=True)
+    for directory, entries in indices.items():
+        write_index(directory, entries)
     (out_dir / "genes.txt").write_text("".join(f"{block.gene.gene_id}\n" for block in blocks))
     (out_dir / "block_sizes.txt").write_text(
         "".join(f"{len(block.public_variants)}\n" for block in blocks)

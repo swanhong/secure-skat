@@ -53,6 +53,7 @@ func (chromosomes *chromosomeList) UnmarshalTOML(value interface{}) error {
 type Config struct {
 	RunDir        string         `toml:"run_dir"`
 	PublicVarList string         `toml:"public_var_list"`
+	Compression   string         `toml:"prepared_compression"`
 	Chromosomes   chromosomeList `toml:"chromosomes"`
 
 	Genotype   string `toml:"genotype"`
@@ -110,7 +111,7 @@ type GeneSelection struct {
 }
 
 func loadConfig(directory string, filenames ...string) (*Config, error) {
-	config := &Config{SharedRate: 1.0, IsCovSingleColumn: true}
+	config := &Config{SharedRate: 1.0, IsCovSingleColumn: true, Compression: "none"}
 	for _, filename := range filenames {
 		path := filepath.Join(directory, filename)
 		metadata, err := toml.DecodeFile(path, config)
@@ -211,6 +212,9 @@ func validateCovariateColumns(config *Config) error {
 }
 
 func validatePrepareConfig(config *Config) error {
+	if config.Compression != "" && config.Compression != "gzip" && config.Compression != "none" {
+		return fmt.Errorf("prepared_compression must be gzip or none")
+	}
 	if err := validateGlobalConfig(config); err != nil {
 		return err
 	}

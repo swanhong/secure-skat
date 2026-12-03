@@ -5,6 +5,7 @@ from pathlib import Path
 import time
 import numpy as np
 from .adapter import load
+from python_skat.load_preprocessed import read_dosages
 from .pipeline import export, combine, write_json
 from .runtime import HERE, run_r
 from preprocessing.model import GeneRef, VariantRef, GeneVariants, GeneBlock, PhenoCovRows
@@ -60,7 +61,8 @@ def oracle(sites, root):
             for (directory,_,_), table in zip(sites,tables):
                 data, groups, _ = load(directory,[.01])
                 gi = data.genes.index(gene); z = np.zeros((data.sample_count_a,len(ids)))
-                block = np.fromfile(directory/f'A/geno/block.{gi}.bin',dtype=np.int8).reshape(data.sample_count_a,-1)
+                block = read_dosages(directory/f'A/geno/block.{gi}.bin', data.sample_count_a,
+                                     data.public_variant_counts[gi], dtype=np.int8)
                 available = {r['SNPID'] for r in table if r['SetID']==gene}
                 for j,v in enumerate(groups[gi].variants):
                     if v.key in available:
@@ -97,7 +99,9 @@ def smoke(out, prepared=None):
     candidate = prepared or HERE.parents[2]/'output/test1112/1kg-A/prepared/local/ALL/chr21'
     if candidate.is_dir():
         data, groups, _ = load(candidate,[.01])
-        blocks = [np.fromfile(candidate/f'A/geno/block.{i}.bin',dtype=np.int8).reshape(data.sample_count_a,-1)[:,:24] for i in range(min(3,len(groups)))]
+        blocks = [read_dosages(candidate/f'A/geno/block.{i}.bin', data.sample_count_a,
+                              data.public_variant_counts[i], dtype=np.int8)[:, :24]
+                  for i in range(min(3,len(groups)))]
         cases.append(('real_split',data.phenotypes,data.covariates,blocks,[[v.key for v in g.variants[:24]] for g in groups[:3]]))
     results = []
     for name,y,cov,blocks,keys in cases:

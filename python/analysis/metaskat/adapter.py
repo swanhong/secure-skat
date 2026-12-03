@@ -3,7 +3,7 @@ from contextlib import ExitStack
 from pathlib import Path
 import sys
 import numpy as np
-from python_skat.load_preprocessed import PlainInput, read_plain_input, global_maf_keep
+from python_skat.load_preprocessed import PlainInput, read_plain_input, global_maf_keep, read_dosages
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from preprocessing.site import read_public_var_list
@@ -46,9 +46,7 @@ def convert(data, groups, masks, work, max_genes=None):
         for i, group in enumerate(groups[:max_genes]):
             size = data.public_variant_counts[i]
             path = data.directory_a/f'A/geno/block.{i}.bin'
-            if path.stat().st_size != data.sample_count_a * size:
-                raise ValueError(f'genotype block size mismatch: {path}')
-            z = np.fromfile(path, dtype=np.int8).reshape(data.sample_count_a, size)
+            z = read_dosages(path, data.sample_count_a, size, dtype=np.int8)
             if not np.isin(z, [0, 1, 2, 9]).all():
                 raise ValueError('genotype must contain 0, 1, 2 or 9')
             missing = (z == 9).mean(axis=0)

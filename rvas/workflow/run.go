@@ -100,7 +100,7 @@ func runChromosome(
 	keepPrivate := func(geneIndex, columns int) ([]bool, error) {
 		keep := make([]bool, columns)
 		counts := chromosome.PrivateCohortCounts[geneIndex]
-		if filtered && len(counts) != columns {
+		if len(counts) != columns {
 			return nil, fmt.Errorf("gene %s: %d private allele counts for %d private variants",
 				chromosome.Genes[geneIndex].GeneID, len(counts), columns)
 		}
