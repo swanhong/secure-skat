@@ -111,7 +111,7 @@ type GeneSelection struct {
 }
 
 func loadConfig(directory string, filenames ...string) (*Config, error) {
-	config := &Config{SharedRate: 1.0, IsCovSingleColumn: true, Compression: "none"}
+	config := &Config{SharedRate: 1.0, IsCovSingleColumn: true}
 	for _, filename := range filenames {
 		path := filepath.Join(directory, filename)
 		metadata, err := toml.DecodeFile(path, config)
@@ -127,6 +127,9 @@ func loadConfig(directory string, filenames ...string) (*Config, error) {
 		if metadata.IsDefined("max_maf") {
 			return nil, fmt.Errorf("%s: max_maf was replaced by local_max_maf (cut by the site cohort's genotype MAF)", path)
 		}
+	}
+	if config.Compression == "" {
+		config.Compression = "none"
 	}
 	for index, ancestry := range config.Ancestries {
 		config.Ancestries[index] = strings.ToUpper(strings.TrimSpace(ancestry))
@@ -212,7 +215,7 @@ func validateCovariateColumns(config *Config) error {
 }
 
 func validatePrepareConfig(config *Config) error {
-	if config.Compression != "" && config.Compression != "gzip" && config.Compression != "none" {
+	if config.Compression != "gzip" && config.Compression != "none" {
 		return fmt.Errorf("prepared_compression must be gzip or none")
 	}
 	if err := validateGlobalConfig(config); err != nil {

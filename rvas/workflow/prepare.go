@@ -22,7 +22,7 @@ type prepareRequest struct {
 	PublicVarList    string    `json:"public_var_list"`
 	RunDir           string    `json:"run_dir"`
 	PreparedCacheDir string    `json:"prepared_cache_dir"`
-	Compression      string    `json:"prepared_compression"`
+	Compression      string    `json:"prepared_compression,omitempty"`
 	Chromosomes      []int     `json:"chromosomes"`
 
 	Genotype   string `json:"genotype"`
@@ -54,13 +54,9 @@ type prepareRequest struct {
 }
 
 func prepareRequestFromConfig(config *Config) prepareRequest {
-	compression := config.Compression
-	if compression == "" {
-		compression = "none"
-	}
 	return prepareRequest{
 		Mode:              "joint",
-		Compression:       compression,
+		Compression:       config.Compression,
 		GlobalMaxMAF:      config.GlobalMaxMAF,
 		RunDir:            config.RunDir,
 		PreparedCacheDir:  filepath.Join(config.RunDir, "cache", "prepared"),
