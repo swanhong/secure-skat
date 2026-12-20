@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	version    = "1.0.5"
-	updateDate = "12-03-2026"
+	version    = "1.0.6"
+	updateDate = "12-20-2026"
 )
 
 func main() {
