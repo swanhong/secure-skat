@@ -43,7 +43,7 @@ type gvPhenoShares struct {
 	wGtySum    mpc_core.RVec
 }
 
-func privateSignedWeights(counts []float64, totalSampleCount int) []float64 {
+func privateSignedWeights(counts []float64, totalSampleCount, minMAC int) []float64 {
 	/*
 		For each B-private variant j with ALT count count[j]:
 
@@ -54,6 +54,9 @@ func privateSignedWeights(counts []float64, totalSampleCount int) []float64 {
 	totalAlleles := float64(2 * totalSampleCount)
 	signedWeight := make([]float64, len(counts))
 	for variant, count := range counts {
+		if math.Min(count, totalAlleles-count) < float64(minMAC) {
+			continue
+		}
 		baseCount := totalAlleles - count
 		sign := 1.0
 		if count > float64(totalSampleCount) {
@@ -67,7 +70,7 @@ func privateSignedWeights(counts []float64, totalSampleCount int) []float64 {
 
 func computeLocalGvGeneTerms(
 	genotypes Genotypes,
-	totalSampleCount int,
+	totalSampleCount, minMAC int,
 	publicVariantCount int,
 ) (gvLocalGene, gvGeneValues) {
 	if genotypes.GvGv == nil {
@@ -79,7 +82,7 @@ func computeLocalGvGeneTerms(
 	for variant := range counts {
 		counts[variant] = genotypes.GvX.At(variant, 0) // X column 0 is the intercept
 	}
-	signedWeight := privateSignedWeights(counts, totalSampleCount)
+	signedWeight := privateSignedWeights(counts, totalSampleCount, minMAC)
 	invN := 1 / float64(totalSampleCount)
 	invSqrtN := 1 / math.Sqrt(float64(totalSampleCount))
 	normalizedWeight := make([]float64, len(signedWeight))
@@ -140,6 +143,7 @@ func PrepareGvGeneTerms(
 			gvLocal[position], localGene[position] = computeLocalGvGeneTerms(
 				genotypes[geneIndex],
 				dataParams.N,
+				dataParams.MinMAC,
 				dataParams.Genes[geneIndex].VariantCount,
 			)
 		}

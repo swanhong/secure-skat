@@ -17,7 +17,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "python/analysis"))
-from config import analysis_groups, load_party_config
+from config import analysis_passes, load_party_config
 from run_reference import OUTPUT_COLUMNS, run_chromosome_reference, write_csv
 
 
@@ -64,9 +64,9 @@ def main():
     destination = run / "local-resumed22"
     sources = [destination, run / "local", run / "local-partial-20261117-201935"]
     tasks, reused, genes_by_task = [], {}, {}
-    groups = analysis_groups(config)
+    groups = analysis_passes({**config, "min_mac": [0]})  # Resume the historical unfiltered run.
     for group in groups:
-        ancestry, _, label = group
+        ancestry, _, label, _ = group
         for chrom in config["chromosomes"]:
             prepared = run / "prepared/local" / ancestry / f"chr{chrom}"
             assert (prepared / "config.json").is_file(), f"Missing prepared input: {prepared}"

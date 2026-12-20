@@ -25,6 +25,7 @@ type DataParams struct {
 	NB             int
 	N              int
 	CohortN        int // MVP+AoU ALL-cohort size for the global MAF filter
+	MinMAC         int // Per-variant minimum in the current analysis ancestry
 	C              int
 	PhenotypeCount int
 }

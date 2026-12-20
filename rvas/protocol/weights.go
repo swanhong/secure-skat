@@ -67,9 +67,9 @@ func GlobalMAFKeepPlain(count float64, cohortN int, threshold float64) bool {
 	return count <= math.Floor(threshold*alleles) || count >= math.Ceil((1-threshold)*alleles)
 }
 
-// ComputeWeights returns Beta(1,25) weights from the analysis-sample MAF. With a
-// global threshold in (0, 0.5), weights of variants whose joint cohort MAF exceeds it
-// are multiplied by an integer 0 share, so they are exactly zero (no truncation).
+// ComputeWeights returns Beta(1,25) weights from the analysis-sample MAF.
+// Apply the ancestry MAC and ALL-cohort MAF filters to both weight vectors
+// using integer shares so that excluded weights are exactly zero.
 func ComputeWeights(
 	mpcObj *mpc.MPC,
 	heParams *securecrypto.CryptoParams,
@@ -110,6 +110,14 @@ func ComputeWeights(
 		complement.AddScalar(totalAlleles)
 	}
 	base := mux(mpcObj, altMajor, count, complement)
+	// base is still the major allele count here. MAC >= k iff base <= 2N-k.
+	// Use a half-integer boundary to keep variants exactly at the cutoff.
+	var keep mpc_core.RVec
+	if dataParams.MinMAC > 0 {
+		limit := 2*dataParams.N - min(dataParams.MinMAC, dataParams.N+1)
+		keep = mpcObj.LessThanPublic(base,
+			rtype.FromFloat64(float64(limit)+0.5, fracBits), mpcObj.GetBooleanShareFlag())
+	}
 	base.MulScalar(rtype.FromFloat64(1/float64(2*dataParams.N), fracBits))
 	base = mpcObj.TruncVec(base, mpcObj.GetDataBits(), fracBits)
 
@@ -148,7 +156,14 @@ func ComputeWeights(
 	flatSignedWeight := mux(mpcObj, altMajor, negativeWeight, flatWeight)
 
 	if globalMaxMAF < 0.5 {
-		keep := globalMAFKeep(mpcObj, dataParams, cohortCounts, total, globalMaxMAF)
+		mafKeep := globalMAFKeep(mpcObj, dataParams, cohortCounts, total, globalMaxMAF)
+		if keep == nil {
+			keep = mafKeep
+		} else {
+			keep = mpcObj.SSMultElemVec(keep, mafKeep)
+		}
+	}
+	if keep != nil {
 		flatWeight = mpcObj.SSMultElemVec(keep, flatWeight)
 		flatSignedWeight = mpcObj.SSMultElemVec(keep, flatSignedWeight)
 	}

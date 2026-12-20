@@ -27,7 +27,7 @@ OUTPUT_COLUMNS = [
 ]
 
 
-def analyze(input_data: PlainInput) -> list[dict[str, str | int | float]]:
+def analyze(input_data: PlainInput, min_mac: int = 0) -> list[dict[str, str | int | float]]:
     covariate_basis, residuals, residual_variances = fit_null_models(
         input_data.covariates,
         input_data.phenotypes,
@@ -37,6 +37,12 @@ def analyze(input_data: PlainInput) -> list[dict[str, str | int | float]]:
 
     for gene_index, gene_id in enumerate(input_data.genes):
         genotype = read_gene_genotype(input_data, gene_index)
+        if min_mac > 0:
+            # Count within the analysis ancestry, before imputation. Stored 9 means missing.
+            missing = (genotype == 9).sum(axis=0)
+            ac = genotype.sum(axis=0) - 9 * missing
+            an = 2 * (genotype.shape[0] - missing)
+            genotype = genotype[:, (ac >= min_mac) & (an - ac >= min_mac)]
         weighted = prepare_weighted_genotype(genotype)
         if weighted.shape[1] == 0:
             for phenotype_index in range(input_data.phenotypes.shape[1]):
@@ -97,11 +103,14 @@ def main() -> None:
     parser.add_argument("directory", type=Path)
     parser.add_argument("directory_b", type=Path, nargs="?")
     parser.add_argument("--global-max-maf", type=float, required=True)
+    parser.add_argument("--min-mac", type=int, default=0)
     parser.add_argument("--local", action="store_true", help="read a standalone local prepared input")
     args = parser.parse_args()
     threshold = args.global_max_maf
     if not 0 < threshold <= 0.5:
         parser.error("--global-max-maf must be in (0, 0.5]")
+    if args.min_mac < 0:
+        parser.error("--min-mac must be a non-negative integer")
     if args.local:
         prepared_max = float((args.directory / "max_maf.txt").read_text())
         if threshold > prepared_max:
@@ -109,7 +118,7 @@ def main() -> None:
     input_data = read_plain_input(args.directory, args.directory_b, local=args.local)
     if threshold < 0.5:
         input_data = global_maf_keep(input_data, threshold)
-    rows = analyze(input_data)
+    rows = analyze(input_data, args.min_mac)
     writer = csv.DictWriter(
         sys.stdout,
         fieldnames=OUTPUT_COLUMNS,

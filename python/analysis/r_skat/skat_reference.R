@@ -87,7 +87,7 @@ compute_skat_pvalues <- function(genotype, null_models) {
   })
 }
 
-run_skat_analysis <- function(input) {
+run_skat_analysis <- function(input, min_mac = 0) {
   phenotype_count <- ncol(input$phenotypes)
   gene_count <- length(input$genes)
   progress_every <- as.integer(
@@ -116,6 +116,13 @@ run_skat_analysis <- function(input) {
   for (gene in seq_along(input$genes)) {
     # 3. Load the pooled public and B-private genotypes for this gene.
     genotype <- read_gene_genotype(input, gene)
+    if (min_mac > 0) {
+      # Count within the analysis ancestry, before imputation. Stored 9 means missing.
+      missing <- colSums(genotype == 9)
+      ac <- colSums(genotype) - 9 * missing
+      an <- 2 * (nrow(genotype) - missing)
+      genotype <- genotype[, pmin(ac, an - ac) >= min_mac, drop = FALSE]
+    }
     pvalues_by_phenotype <- compute_skat_pvalues(
       genotype,
       null_models

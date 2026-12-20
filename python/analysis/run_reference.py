@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from time import monotonic
 
-from config import analysis_groups, load_party_config
+from config import analysis_passes, load_party_config
 
 
 REFERENCE_COLUMNS = [
@@ -64,13 +64,13 @@ def run_chromosome_reference(
     engine_name: str,
     launcher: str,
     script: Path,
-    group: tuple[str, float, str],
+    group: tuple[str, float, str, int],
     chromosome: int,
     phenotype_names: list[str],
     environment: dict[str, str],
     local: bool = False,
 ) -> list[dict[str, str]]:
-    ancestry, threshold, label = group
+    ancestry, threshold, label, min_mac = group
     print(
         f"Running {engine_name} reference for {label} "
         f"chromosome {chromosome}",
@@ -80,7 +80,7 @@ def run_chromosome_reference(
     relative = Path("prepared") / ("local" if local else "") / ancestry / f"chr{chromosome}"
     command = [launcher, str(script), str(run_dir_a / relative)]
     command += ["--local"] if local else [str(run_dir_b / relative)]
-    command += ["--global-max-maf", repr(threshold)]
+    command += ["--global-max-maf", repr(threshold), "--min-mac", str(min_mac)]
     completed = subprocess.run(
         command,
         check=True,
@@ -155,7 +155,7 @@ def run_reference(config_path: Path, engine: str = "r", config_b: Path | None = 
     run_dir_b = run_dir_a
     if config_b is not None:
         b = load_party_config(config_b, party_id=2)
-        for name in ("chromosomes", "ancestries", "phenotype_columns", "global_max_maf"):
+        for name in ("chromosomes", "ancestries", "phenotype_columns", "global_max_maf", "min_mac"):
             if config[name] != b[name]:
                 raise ValueError(f"A and B {name} must match")
         # Prepared columns are positional; source names can differ between sites.
@@ -173,7 +173,7 @@ def run_reference(config_path: Path, engine: str = "r", config_b: Path | None = 
 
     engine_name, launcher, script_name = ENGINES[engine]
     script = Path(__file__).resolve().parent / script_name
-    groups = analysis_groups(config)
+    groups = analysis_passes(config)
     tasks = [
         (group, chromosome)
         for group in groups

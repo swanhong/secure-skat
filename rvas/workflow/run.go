@@ -32,6 +32,21 @@ type nullModel struct {
 	rssOverN mpc_core.RVec
 }
 
+type analysisPass struct {
+	maxMAF float64
+	minMAC int
+}
+
+func (config *Config) analysisPasses() []analysisPass {
+	var passes []analysisPass
+	for _, maf := range config.GlobalMaxMAF {
+		for _, mac := range config.MinMAC {
+			passes = append(passes, analysisPass{maf, mac})
+		}
+	}
+	return passes
+}
+
 func runChromosome(
 	secureSession *session,
 	model nullModel,
@@ -39,9 +54,11 @@ func runChromosome(
 	chromosomeIndex int,
 	seed int64,
 	globalMaxMAF float64,
+	minMAC int,
 ) (chromosomeResult, error) {
 	chromosome := input.Chromosomes[chromosomeIndex]
 	dataParams := secureSession.dataParams[chromosomeIndex]
+	dataParams.MinMAC = minMAC
 	networks := mpc.ParallelNetworks(secureSession.networks)
 	laneObservers := make([]func(stage string) func(), len(networks))
 	for lane, network := range networks {
@@ -285,13 +302,13 @@ func runAncestry(
 		rssOverN: rssOverN,
 	}
 
-	// One session and null model per ancestry; each global MAF threshold reruns the
-	// chromosomes with its own weights. Metrics accumulate over thresholds.
-	thresholds := config.GlobalMaxMAF
+	// One session and null model per ancestry; each MAF and MAC cutoff reruns the
+	// chromosomes with its own weights. Metrics accumulate over cutoffs.
+	passes := config.analysisPasses()
 	resultErr := metrics.writeCSV(filepath.Join(config.RunDir, "metrics", ancestry,
 		fmt.Sprintf("shared_metrics_party%d.csv", partyID)))
-	for _, threshold := range thresholds {
-		label := analysisLabel(ancestry, threshold)
+	for _, pass := range passes {
+		label := analysisLabel(ancestry, pass.maxMAF, pass.minMAC)
 		startedAt := time.Now()
 		before := metrics.snapshotEvents()
 		if printLogs {
@@ -316,7 +333,7 @@ func runAncestry(
 				input,
 				chromosomeIndex,
 				traceSeed,
-				threshold,
+				pass.maxMAF, pass.minMAC,
 			)
 			done()
 			if err != nil {
@@ -342,7 +359,7 @@ func runAncestry(
 			done()
 		}
 		passMetrics := metrics.since(before)
-		if err := writeAnalysisCheckpoint(config.RunDir, ancestry, threshold, partyID,
+		if err := writeAnalysisCheckpoint(config.RunDir, ancestry, pass.maxMAF, pass.minMAC, partyID,
 			startedAt, passMetrics, checkpointErr); err != nil {
 			checkpointErr = err
 		}
@@ -378,9 +395,13 @@ func runAncestry(
 	return nil
 }
 
-// analysisLabel is the output subdirectory: the ancestry, plus maf<threshold> when filtered.
-func analysisLabel(ancestry string, globalMaxMAF float64) string {
-	return filepath.Join(ancestry, "maf"+strconv.FormatFloat(globalMaxMAF, 'g', -1, 64))
+// analysisLabel is the output subdirectory for each ancestry and cutoff combination.
+func analysisLabel(ancestry string, globalMaxMAF float64, minMAC int) string {
+	label := filepath.Join(ancestry, "maf"+strconv.FormatFloat(globalMaxMAF, 'g', -1, 64))
+	if minMAC > 0 {
+		label += "_mac" + strconv.Itoa(minMAC)
+	}
+	return label
 }
 
 func printResultSummary(results []chromosomeResult, ancestry string, partyID int) {

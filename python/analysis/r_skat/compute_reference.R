@@ -1,7 +1,16 @@
 args <- commandArgs(trailingOnly = TRUE)
+min_mac <- 0
+mac_flag <- match("--min-mac", args)
+if (!is.na(mac_flag)) {
+  min_mac <- as.numeric(args[mac_flag + 1])
+  if (!is.finite(min_mac) || min_mac < 0 || min_mac != floor(min_mac)) {
+    stop("--min-mac must be a non-negative integer")
+  }
+  args <- args[-c(mac_flag, mac_flag + 1)]
+}
 flag <- match("--global-max-maf", args)
 if (is.na(flag)) {
-  stop("usage: Rscript compute_reference.R <dir> [dir-b | --local] --global-max-maf <threshold>")
+  stop("usage: Rscript compute_reference.R <dir> [dir-b | --local] --global-max-maf <threshold> [--min-mac <count>]")
 }
 local <- "--local" %in% args
 threshold <- as.numeric(args[flag + 1])
@@ -27,7 +36,7 @@ input <- read_preprocessed_input(directories[1], directories[length(directories)
 if (threshold < 0.5) input <- global_maf_keep(input, threshold)
 
 # 3. Compute Burden, SKAT-Davies, and SKAT-Liu.
-results <- run_skat_analysis(input)
+results <- run_skat_analysis(input, min_mac)
 
 # 4. Write gene-major TSV output.
 write.table(

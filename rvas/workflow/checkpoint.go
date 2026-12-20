@@ -35,11 +35,11 @@ func (recorder *metricRecorder) since(before []metricEvent) *metricRecorder {
 	return pass
 }
 
-func writeAnalysisCheckpoint(runDir, ancestry string, threshold float64, partyID int,
+func writeAnalysisCheckpoint(runDir, ancestry string, threshold float64, minMAC, partyID int,
 	startedAt time.Time, metrics *metricRecorder, resultErr error,
 ) error {
 	finishedAt := time.Now()
-	directory := filepath.Join(runDir, "metrics", analysisLabel(ancestry, threshold))
+	directory := filepath.Join(runDir, "metrics", analysisLabel(ancestry, threshold, minMAC))
 	metricsErr := metrics.writeCSV(filepath.Join(directory, fmt.Sprintf("metrics_party%d.csv", partyID)))
 	peakRSS, memoryErr := currentProcessPeakRSSBytes()
 	checkpointErr := errors.Join(resultErr, metricsErr, memoryErr)
@@ -59,7 +59,7 @@ func writeAnalysisCheckpoint(runDir, ancestry string, threshold float64, partyID
 	}
 	resultsPath := ""
 	if partyID != auxiliaryPartyID {
-		resultsPath = filepath.Join(runDir, "secure", analysisLabel(ancestry, threshold), "all_secure_results.csv")
+		resultsPath = filepath.Join(runDir, "secure", analysisLabel(ancestry, threshold, minMAC), "all_secure_results.csv")
 	}
 	peakText := ""
 	if memoryErr == nil {

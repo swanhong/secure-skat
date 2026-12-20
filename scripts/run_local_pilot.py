@@ -67,6 +67,11 @@ def main():
         global_text = set_value(global_text, name, value)
     (cfg / "configGlobal.toml").write_text(global_text)
     prepare_text = set_value((args.config / "configPrepare.toml").read_text(), "run_dir", str(run))
+    # The pilot compares with a previously computed MAC-unfiltered joint result.
+    if "min_mac" in tomllib.loads(prepare_text):
+        prepare_text = set_value(prepare_text, "min_mac", [0])
+    else:
+        prepare_text = "min_mac = [0]\n" + prepare_text
     (cfg / "configPrepare.toml").write_text(prepare_text)
     local_config = args.config / "configLocal.toml"
     if not local_config.is_file():
@@ -74,7 +79,7 @@ def main():
     shutil.copyfile(local_config, cfg / "configLocal.toml")
     effective = load_party_config(cfg, party_id=2)
     for name, expected in (("chromosomes", [20, 22]), ("ancestries", ["AFR"]),
-                           ("global_max_maf", [0.01]), ("run_dir", str(run))):
+                           ("global_max_maf", [0.01]), ("min_mac", [0]), ("run_dir", str(run))):
         if effective[name] != expected:
             raise ValueError(f"Conflicting {name} in the copied configuration")
 

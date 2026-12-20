@@ -1,7 +1,9 @@
 package workflow
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"slices"
 	"sort"
 
 	mpc_core "github.com/hhcho/mpc-core"
@@ -106,6 +108,35 @@ func exchangePublicParameters(
 	return nA, nB, cohortN, countA, nil
 }
 
+// Check the pass order before any cutoff-dependent MPC operations, even with
+// pre-existing keys. Notify both sites before returning on a mismatch.
+func checkAnalysisPasses(network *mpc.Network, partyID int, passes []analysisPass) error {
+	// Use a fixed message size even if sites configure different numbers of passes.
+	digest := sha256.Sum256([]byte(fmt.Sprint(passes)))
+	values := make([]uint64, len(digest))
+	for i, b := range digest {
+		values[i] = uint64(b)
+	}
+	mismatch := 0
+	if partyID == auxiliaryPartyID {
+		for _, peer := range []int{cohortAPartyID, cohortBPartyID} {
+			other := network.ReceiveIntVector(len(values), peer)
+			if !slices.Equal(values, other) {
+				mismatch = 1
+			}
+		}
+		network.SendInt(mismatch, cohortAPartyID)
+		network.SendInt(mismatch, cohortBPartyID)
+	} else {
+		network.SendIntVector(values, auxiliaryPartyID)
+		mismatch = network.ReceiveInt(auxiliaryPartyID)
+	}
+	if mismatch != 0 {
+		return fmt.Errorf("global_max_maf and min_mac must match across all parties in the same order")
+	}
+	return nil
+}
+
 func openSession(
 	config *Config,
 	partyID int,
@@ -138,6 +169,9 @@ func openSession(
 		0,
 		parallelNetworks,
 	)
+	if err := checkAnalysisPasses(networks[0], partyID, config.analysisPasses()); err != nil {
+		return nil, err
+	}
 	nA, nB, cohortN, covariateCount, err := exchangePublicParameters(
 		networks[0],
 		partyID,

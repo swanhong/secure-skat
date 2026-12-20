@@ -74,6 +74,7 @@ type Config struct {
 	PhenotypeColumns  []string  `toml:"phenotype_columns"`
 	Ancestries        []string  `toml:"ancestries"`
 	GlobalMaxMAF      []float64 `toml:"global_max_maf"`
+	MinMAC            []int     `toml:"min_mac"`
 	LocalMaxMAF       *float64  `toml:"local_max_maf"`
 
 	SamplesPerCohort int64   `toml:"samples_per_cohort"`
@@ -111,7 +112,7 @@ type GeneSelection struct {
 }
 
 func loadConfig(directory string, filenames ...string) (*Config, error) {
-	config := &Config{SharedRate: 1.0, IsCovSingleColumn: true}
+	config := &Config{SharedRate: 1.0, IsCovSingleColumn: true, MinMAC: []int{5}}
 	for _, filename := range filenames {
 		path := filepath.Join(directory, filename)
 		metadata, err := toml.DecodeFile(path, config)
@@ -126,6 +127,14 @@ func loadConfig(directory string, filenames ...string) (*Config, error) {
 		}
 		if metadata.IsDefined("max_maf") {
 			return nil, fmt.Errorf("%s: max_maf was replaced by local_max_maf (cut by the site cohort's genotype MAF)", path)
+		}
+	}
+	if len(config.MinMAC) == 0 {
+		return nil, fmt.Errorf("min_mac must contain at least one cutoff")
+	}
+	for index, cutoff := range config.MinMAC {
+		if cutoff < 0 || slices.Contains(config.MinMAC[:index], cutoff) {
+			return nil, fmt.Errorf("min_mac must contain distinct non-negative integers")
 		}
 	}
 	if config.Compression == "" {
